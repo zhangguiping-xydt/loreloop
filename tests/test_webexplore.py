@@ -8,6 +8,7 @@ from loreloop.evidence.artifacts import ArtifactStore
 from loreloop.evidence.chain import EvidenceChain
 from loreloop.knowledge.code_reverse import ExtractionError
 from loreloop.knowledge.model import Channel, Kind
+from loreloop.report.acceptance import RunSummary, evaluate_run
 from loreloop.webexplore import verify as verify_mod
 from loreloop.webexplore.actions import (
     ActionExecution,
@@ -339,6 +340,26 @@ def test_verify_expectation_records_browser_evidence(tmp_path):
     assert records[0].event == "check_passed"
     assert records[0].payload["verified_via"] == "browser"
     assert records[0].payload["page_snapshot"] == UPLOAD.snapshot_hash
+
+
+def test_redirected_checks_are_retried_by_requested_url(tmp_path):
+    chain = EvidenceChain.for_workdir(tmp_path)
+    artifacts = ArtifactStore.for_workdir(tmp_path)
+    run = RunSummary("run-1", "check uploads", [], True)
+    chain.append("delegation_completed", {"run_id": run.run_id})
+    browser = FakeBrowser({UPLOAD.url: Observation(HOME.url, "", "Not found"), HOME.url: HOME})
+
+    def check(url):
+        return verify_expectation(
+            browser, FakeRunner([]), chain, run.run_id, url, "contains:upload", artifacts
+        )
+
+    assert not check(UPLOAD.url).passed
+    assert check(HOME.url).passed
+    assert not evaluate_run(run, chain, artifacts).accepted
+    browser.pages[UPLOAD.url] = UPLOAD
+    assert check(UPLOAD.url).passed
+    assert evaluate_run(run, chain, artifacts).accepted
 
 
 def test_verify_rejects_malformed_verdict(tmp_path):

@@ -255,9 +255,7 @@ class EvidenceChain:
             return []
         reject_symlink(self._path, label="evidence chain")
         records = []
-        for line_no, line in enumerate(
-            self._path.read_text(encoding="utf-8").splitlines(), start=1
-        ):
+        for line_no, line in enumerate(self._path.read_text(encoding="utf-8").split("\n"), start=1):
             if line.strip():
                 try:
                     data = json.loads(line)

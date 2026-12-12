@@ -339,6 +339,18 @@ def test_cli_report_without_runs_errors(workdir, capsys):
     assert "no runs found" in capsys.readouterr().err
 
 
+def test_run_preserves_unicode_separators_in_trace_and_evidence(workdir, monkeypatch):
+    monkeypatch.setattr("loreloop.agents.AgentRunner.run", lambda self, prompt: "done")
+    task = "Upload\u2028limit\u2029is\u008550MB"
+    assert main(["run", "--no-expand", task]) == 0
+
+    run = load_run(next((workdir / ".loreloop/runs").glob("*.jsonl")))
+    assert run.task == task
+    chain = EvidenceChain.for_workdir(workdir)
+    record_check(chain, run.run_id, "upload works", passed=True)
+    assert chain.verify()[0].payload["task"] == task
+
+
 def test_knowledge_usage_reports_injections_and_accepted_runs(workdir, capsys):
     from loreloop.knowledge.model import Channel, Entry, Kind, Source
     from loreloop.knowledge.store import KnowledgeStore
@@ -1265,6 +1277,10 @@ def test_cli_supersede_links_and_hides_old_entry(workdir, capsys):
     with KnowledgeStore(db) as store:
         store.add(old)
         store.add(new)
+
+    assert main(["knowledge", "supersede", new.id[:8], new.id]) == 2
+    assert "itself" in capsys.readouterr().err
+    assert EvidenceChain.for_workdir(workdir).verify() == []
 
     assert main(["knowledge", "supersede", new.id[:8], old.id[:8]]) == 0
     assert "superseded: Old upload contract" in capsys.readouterr().out

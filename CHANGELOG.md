@@ -4,6 +4,8 @@
 
 ### Added
 
+- `python -B eval/run.py drift` compares static memory with Git-aware
+  context grouping after a real edit to the bundled upload example.
 - Public `eval/` scoring for reverse Precision/Recall, retrieval
   Precision@K/Recall@K/MRR, executable coding-task outcomes, multi-language
   reverse cost, 100/1k/10k retrieval scale, long evidence chains, and harvest.
@@ -40,6 +42,15 @@
   the offline demo and tests exercise both without invoking a real model.
 - Command evidence binds repository HEAD/working-tree state, redacts output,
   and the latest result for an identical check supersedes older attempts.
+
+### Fixed
+
+- Retrying an interrupted harvest preserves newer evidence. Invalid
+  self-supersession no longer retires a fact, and staged renames invalidate
+  the original code anchor.
+- Browser checks reject HTTP error pages and group retries consistently
+  across redirects and scripted checks.
+- Unicode line separators inside JSON strings no longer split evidence records.
 
 ### Security
 

@@ -11,6 +11,7 @@ from loreloop.knowledge.code_reverse import (
     dirty_source_files,
     drifted_code_entry_ids,
     extract_assertions,
+    repo_head,
     reverse_code,
     scan_repo,
 )
@@ -305,6 +306,14 @@ def test_drift_detection_flags_changed_files_only(repo):
     )
 
     assert drifted_code_entry_ids(repo, [changed, untouched, web]) == {changed.id}
+
+
+def test_staged_rename_to_non_source_drifts_original_path(repo):
+    entry = code_entry("app.py", repo_head(repo))
+    subprocess.run(["git", "mv", "app.py", "app.txt"], cwd=repo, check=True)
+
+    assert dirty_source_files(repo) == ["app.py"]
+    assert drifted_code_entry_ids(repo, [entry]) == {entry.id}
 
 
 def test_drift_detection_treats_unknown_anchor_as_drifted(repo):

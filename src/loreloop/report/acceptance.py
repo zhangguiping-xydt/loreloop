@@ -17,6 +17,7 @@ while its evidence material is gone or unaccounted for.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 from dataclasses import dataclass
@@ -94,7 +95,7 @@ class RunEvaluation:
 
 def load_run(trace_path: Path) -> RunSummary:
     try:
-        lines = trace_path.read_text(encoding="utf-8").splitlines()
+        lines = trace_path.read_text(encoding="utf-8").split("\n")
     except OSError as exc:
         raise RunTraceError(f"cannot read run trace {trace_path}: {exc}") from exc
 
@@ -537,14 +538,21 @@ def validate_check_text(check: str) -> str:
 
 
 def _check_identity(record: EvidenceRecord) -> str:
+    """Match retries by the operator's inputs, not the page or step reached."""
     payload = record.payload
     explicit = payload.get("check_id")
     if isinstance(explicit, str) and explicit:
         return explicit
+    url = payload.get("url")
+    if payload.get("verified_via") == "browser":
+        if digest := payload.get("script_digest"):
+            return json.dumps(["script", digest, payload.get("check")])
+        if isinstance(url, str):
+            url = payload.get("requested_url_digest") or hashlib.sha256(url.encode()).hexdigest()
     material = {
         "judge": payload.get("judge"),
         "check": payload.get("check"),
-        "url": payload.get("url"),
+        "url": url,
         "script_digest": payload.get("script_digest"),
         "command": payload.get("command"),
     }

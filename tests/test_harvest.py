@@ -89,7 +89,9 @@ def start_run(repo, chain, run_id, base_commit, finished=True):
     return trace
 
 
-def record_browser_check(chain, run_id, check="upload rejects files over 50MB", artifacts=None):
+def record_browser_check(
+    chain, run_id, check="upload rejects files over 50MB", artifacts=None, *, text="Max 50MB."
+):
     payload = {
         "run_id": run_id,
         "check": check,
@@ -99,7 +101,7 @@ def record_browser_check(chain, run_id, check="upload rejects files over 50MB", 
         "judge": "deterministic",
     }
     if artifacts is not None:
-        obs = Observation(url="http://app.local/upload", title="Upload", text="Max 50MB.")
+        obs = Observation(url="http://app.local/upload", title="Upload", text=text)
         payload["artifact"] = artifacts.save_observation(obs)[0]
         payload["page_snapshot"] = obs.snapshot_hash
     return chain.append("check_passed", payload)
@@ -513,6 +515,23 @@ def test_harvest_is_idempotent_via_chain(env):
     assert events.count("knowledge_harvested") == 1
 
 
+def test_retrying_old_harvest_does_not_rewind_a_newer_snapshot(tmp_path):
+    chain = EvidenceChain.for_workdir(tmp_path)
+    artifacts = ArtifactStore.for_workdir(tmp_path)
+    with KnowledgeStore(tmp_path / ".loreloop/knowledge.db") as store:
+        first = load_run(start_run(tmp_path, chain, "run-1", {}))
+        record_browser_check(chain, first.run_id, artifacts=artifacts)
+        harvest_run(first, chain, store, FakeRunner([]), tmp_path, artifacts)
+        second = load_run(start_run(tmp_path, chain, "run-2", {}))
+        record_browser_check(chain, second.run_id, artifacts=artifacts, text="New UI. Max 50MB.")
+        harvest_run(second, chain, store, FakeRunner([]), tmp_path, artifacts)
+        latest = store.list()
+
+        with pytest.raises(HarvestError, match="already harvested"):
+            harvest_run(first, chain, store, FakeRunner([]), tmp_path, artifacts)
+        assert store.list() == latest
+
+
 def test_harvest_resumes_db_materialization_after_chain_first_crash(env):
     repo, store, chain, artifacts = env
     trace = start_run(repo, chain, "run-resume", head_of(repo))
@@ -536,6 +555,29 @@ def test_harvest_resumes_db_materialization_after_chain_first_crash(env):
     assert len(resumed.minted) == 1
     assert store.get(resumed.minted[0].id).trust.verification is Verification.VERIFIED
     assert [record.event for record in chain.verify()].count("knowledge_harvested") == 1
+
+
+def test_harvest_resumes_verification_even_when_draft_digest_already_matches(tmp_path, monkeypatch):
+    chain = EvidenceChain.for_workdir(tmp_path)
+    artifacts = ArtifactStore.for_workdir(tmp_path)
+    run = load_run(start_run(tmp_path, chain, "run-1", {}))
+    check = record_browser_check(chain, run.run_id, artifacts=artifacts).payload
+    source = Source(Channel.WEB, check["url"], check["page_snapshot"])
+    draft = Entry(check["check"], check["check"], Kind.ACCEPTANCE, source)
+
+    def disk_failure(*args, **kwargs):
+        raise OSError("interrupted update")
+
+    with KnowledgeStore(tmp_path / ".loreloop/knowledge.db") as store:
+        store.add(draft)
+        with monkeypatch.context() as patch:
+            patch.setattr(store, "set_verification", disk_failure)
+            with pytest.raises(OSError, match="interrupted update"):
+                harvest_run(run, chain, store, FakeRunner([]), tmp_path, artifacts)
+        result = harvest_run(run, chain, store, FakeRunner([]), tmp_path, artifacts)
+        assert result.resumed
+        assert store.get(draft.id).trust.verification is Verification.VERIFIED
+        assert store.get(draft.id).trust.verified_by == run.run_id
 
 
 def test_harvest_dedupes_repeated_checks(env):

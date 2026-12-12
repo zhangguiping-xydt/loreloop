@@ -102,6 +102,8 @@ class PlaywrightBrowser:
             self._blocked_requests: list[dict[str, str]] = []
             self._context.route("**/*", self._route_request)
             self._page = self._context.new_page()
+            self._document_status: int | None = None
+            self._page.on("response", self._track_document_status)
         except Exception as exc:
             if hasattr(self, "_pw"):
                 self._pw.stop()
@@ -131,9 +133,15 @@ class PlaywrightBrowser:
         except Exception as exc:
             raise BrowserError(f"cannot observe {url}: {exc}") from exc
 
+    def _track_document_status(self, response) -> None:
+        if response.request.is_navigation_request() and response.frame == self._page.main_frame:
+            self._document_status = response.status
+
     def observe_current(self) -> Observation:
         if self._allowed_origin and not same_origin(self._page.url, self._allowed_origin):
             raise BrowserError(f"page left allowed origin: {self._page.url}")
+        if self._document_status is not None and self._document_status >= 400:
+            raise BrowserError(f"page returned HTTP {self._document_status}: {self._page.url}")
         title = self._page.title()
         text = self._page.inner_text("body", timeout=self._timeout_ms)[:20_000]
         links = self._page.evaluate(_LINKS_JS)

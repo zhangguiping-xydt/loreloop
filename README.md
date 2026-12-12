@@ -12,6 +12,30 @@ app — no session history required. Where memory tools often let the agent writ
 its own memory, LoreLoop makes the agent-writable database non-authoritative:
 facts steer later runs only when the separate evidence chain backs them.
 
+## Can you still trust a rule after a code change?
+
+Try this from the checkout with just Python 3.11–3.14 and Git. No installation,
+model, credentials or network required:
+
+```bash
+python -B eval/run.py drift
+```
+
+The demo copies the bundled upload policy into a temporary Git repository,
+raises its limit from 50 to 100 MiB, and prints the actual diff. Both variants
+start with the same three facts. Static memory reuses them without a Git check.
+
+| Captured rule | After the edit | Static memory | LoreLoop |
+|---|---|---|---|
+| Limit is 50 MiB | Stale | Fact | Reference |
+| Allow `.pdf` and `.png` | Still true, same edited file | Fact | Reference |
+| Require the uploader role | Still true, untouched file | Fact | Fact |
+
+LoreLoop keeps **0/1 stale rules as facts** but demotes **1/2 valid rules**.
+It flags changed files, not individual rules. References remain visible for
+review. This [offline comparison](eval/README.md#source-drift) tests context
+grouping with simulated approvals, not model or coding-task success.
+
 ## The problem
 
 You inherit a project no agent has ever touched: five years of code, a running
@@ -80,8 +104,8 @@ not ingest material you are not authorized to send to the selected provider.
 
 ## Install
 
-Use one of these two supported paths; do not run LoreLoop directly from an
-uninstalled source tree.
+Use one of these two supported paths for the LoreLoop CLI; do not run the CLI
+directly from an uninstalled source tree. The evaluation above is standalone.
 
 Source checkout (contributors and unreleased builds):
 

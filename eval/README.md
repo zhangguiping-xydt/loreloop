@@ -1,10 +1,11 @@
 # LoreLoop evaluation suite
 
-This directory makes the three central product claims falsifiable:
+This directory makes four product claims falsifiable:
 
 1. reverse engineering extracts atomic, high-value facts with source evidence;
 2. retrieval finds the right facts without flooding the context pack;
-3. injected project knowledge improves executable coding-task outcomes.
+3. knowledge from a changed file is demoted rather than silently trusted;
+4. injected project knowledge improves executable coding-task outcomes.
 
 All metric code and fixed datasets are offline and dependency-free. Live
 reverse and coding-task runs are optional because they invoke a local Claude
@@ -13,6 +14,9 @@ or Codex CLI and may consume model quota.
 ## Quick commands
 
 ```bash
+# Compare the same three rules before and after a real edit (Python + Git only)
+python -B eval/run.py drift
+
 # Deterministic retrieval benchmark
 uv run python eval/run.py retrieval
 
@@ -48,6 +52,29 @@ uv run python eval/usability.py
 uv run python eval/validate_results.py --check-thresholds \
   --output /tmp/loreloop-eval-summary.json
 ```
+
+## Source drift
+
+`drift` makes a disposable Git snapshot of `config.py` and `auth.py` from
+`datasets/reverse_project`. It reads the size limit and allowed extensions and
+calls `require_uploader` for a logged-in user with no roles. It repeats these
+probes after editing only the size limit. **Stale** means the observed answer
+changed, independently of which files Git reports.
+
+Both sides call `select` with the same query and three in-memory approved code
+entries anchored to the original snapshot using `reverse_truth.json` spans.
+`static_memory` assumes recalled rules remain facts; only `loreloop` passes the
+IDs returned by `drifted_code_entry_ids` to `select`. The run fails if retrieval
+drops a rule.
+
+- `stale_as_fact`: stale rules still in the facts group, out of all stale rules.
+- `valid_demoted`: still-valid rules in references, out of all still-valid rules.
+
+Use `--output PATH` to save the diff, locators, observations, groups and counts,
+or `uv run --frozen pytest -q tests/test_eval_drift.py` for assertions.
+This isolates file-level grouping, not extraction, real approval, evidence replay
+or downstream behavior. The static control is **not** the `session_memory` agent
+variant below. No recorded model results are used or changed.
 
 ## Metrics
 

@@ -176,6 +176,35 @@ def test_script_verify_against_real_page(site, browser, tmp_path):
     assert artifacts.load(rec.payload["trace_artifact"])["status"] == "completed"
 
 
+@pytest.mark.parametrize(
+    "steps", [[{"goto": "/other.html"}], [{"goto": "/index.html"}, {"click": "text=other"}]]
+)
+def test_script_http_error_cannot_pass_absent_and_can_be_retried(site, browser, tmp_path, steps):
+    from loreloop.report.acceptance import RunSummary, evaluate_run
+
+    chain = EvidenceChain.for_workdir(tmp_path)
+    artifacts = ArtifactStore.for_workdir(tmp_path)
+    run = RunSummary("run-1", "check other page", [], True)
+    chain.append("delegation_completed", {"run_id": run.run_id})
+    script = parse_action_script({"version": 1, "base": site, "steps": steps})
+
+    def verify():
+        return verify_script_expectation(
+            browser, NoLLM(), chain, run.run_id, site, script, "absent:obsolete", artifacts
+        )
+
+    failed = verify()
+    assert not failed.passed
+    assert "HTTP 404" in failed.reason
+    assert not evaluate_run(run, chain, artifacts).accepted
+
+    (tmp_path / "other.html").write_text("<p>Ready</p>")
+    assert verify().passed
+    evaluation = evaluate_run(run, chain, artifacts)
+    assert evaluation.accepted
+    assert len(evaluation.checks) == 1
+
+
 def test_real_browser_blocks_javascript_post_without_allow_writes(write_site, browser):
     base, posted = write_site
     script = parse_action_script(
