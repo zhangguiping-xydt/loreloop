@@ -16,6 +16,7 @@ so verdicts can be re-audited after the live page changes.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import secrets
 from dataclasses import dataclass, replace
@@ -181,6 +182,7 @@ def verify_expectation(
             "run_id": run_id,
             "check": expectation,
             "detail": reason,
+            "requested_url_digest": hashlib.sha256(url.encode()).hexdigest(),
             "url": obs.url,
             "page_snapshot": obs.snapshot_hash,
             "artifact": artifact_sha,

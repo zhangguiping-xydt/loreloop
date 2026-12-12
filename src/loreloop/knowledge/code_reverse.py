@@ -236,8 +236,8 @@ def drifted_code_entry_ids(workdir: Path, entries: list[Entry]) -> set[str]:
 def dirty_source_files(repo: Path, extensions: tuple[str, ...] = DEFAULT_EXTENSIONS) -> list[str]:
     """Source files with uncommitted changes (staged, unstaged or untracked)."""
     paths: set[str] = set()
-    paths.update(_git_paths(repo, "diff", "--name-only", "-z"))
-    paths.update(_git_paths(repo, "diff", "--cached", "--name-only", "-z"))
+    paths.update(_git_paths(repo, "diff", "--name-only", "-z", "--no-renames"))
+    paths.update(_git_paths(repo, "diff", "--cached", "--name-only", "-z", "--no-renames"))
     paths.update(_git_paths(repo, "ls-files", "--others", "--exclude-standard", "-z"))
     return sorted(path for path in paths if path.endswith(extensions))
 

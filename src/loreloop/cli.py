@@ -1179,10 +1179,18 @@ def _supersede(args: argparse.Namespace, workdir: Path, store: KnowledgeStore) -
 
     new = _resolve_entry(store, args.new_entry_id)
     old = _resolve_entry(store, args.old_entry_id)
+    try:
+        link = Link(from_id=new.id, to_id=old.id, link_type=LinkType.SUPERSEDES)
+    except ValueError as exc:
+        raise CLIError(
+            "invalid supersession",
+            str(exc),
+            "choose two distinct entries from `loreloop knowledge list`",
+        ) from exc
     # Supersession silences an entry at injection time — a trust-affecting
     # act, so it is endorsed on the chain like curation. Chain first.
     EvidenceChain.for_workdir(workdir).append(SUPERSEDE_EVENT, {"new_id": new.id, "old_id": old.id})
-    store.add_link(Link(from_id=new.id, to_id=old.id, link_type=LinkType.SUPERSEDES))
+    store.add_link(link)
     print(f"superseded: {old.title}  ({old.id[:8]})")
     print(f"        by: {new.title}  ({new.id[:8]})")
     return 0

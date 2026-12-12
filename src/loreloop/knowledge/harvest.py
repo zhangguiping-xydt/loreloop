@@ -33,7 +33,7 @@ from ..evidence.chain import EvidenceChain, EvidenceRecord
 from ..evidence.repository_state import repository_states_match
 from ..report.acceptance import RunSummary, evaluate_run
 from .code_reverse import changed_files, changed_paths, dirty_source_files, repo_head, reverse_code
-from .endorsement import chain_superseded_ids, entry_digest, unendorsed_strong_ids
+from .endorsement import REINGEST_EVENT, chain_superseded_ids, entry_digest, unendorsed_strong_ids
 from .model import Channel, Entry, Kind, Source, Trust, Verification
 from .repos import RepoConfigError, parse_code_locator, resolve_repo
 from .store import KnowledgeStore
@@ -217,6 +217,7 @@ def _resume_harvest(
 
     New harvest events carry complete minted rows plus their digests. The chain
     is the recovery log: no agent call, source scan, or second event is needed.
+    Rows updated by later evidence are not unfinished writes from this run.
     Older events do not carry enough material and retain the historical
     already-harvested behavior.
     """
@@ -233,23 +234,35 @@ def _resume_harvest(
     ):
         raise HarvestError("recorded harvest recovery data does not match its signed digests")
 
-    complete = all(
-        (stored := store.get(entry.id)) is not None and entry_digest(stored) == expected[entry.id]
-        for entry in minted
-    )
-    if complete:
-        raise HarvestError(f"run {run.run_id} was already harvested")
-    for entry in minted:
+    newer_ids = set()
+    for later in records[record.index + 1 :]:
+        if later.event == HARVEST_EVENT:
+            newer_ids.update(later.payload.get("minted", {}))
+        elif later.event in {REINGEST_EVENT, "entry_verified", "entry_contradicted"}:
+            newer_ids.add(later.payload.get("entry_id"))
+    minted = [entry for entry in minted if entry.id not in newer_ids]
+
+    def materialized(entry: Entry) -> bool:
         stored = store.get(entry.id)
-        if stored is None or entry_digest(stored) != expected[entry.id]:
-            _persist_minted(
-                store,
-                entry,
-                entry.trust.verified_by or run.run_id,
-                entry.trust.verified_at or datetime.now(timezone.utc),
-            )
-        restored = store.get(entry.id)
-        if restored is None or entry_digest(restored) != expected[entry.id]:
+        return (
+            stored is not None
+            and entry_digest(stored) == expected[entry.id]
+            and stored.trust.verification is entry.trust.verification
+            and stored.trust.verified_by == entry.trust.verified_by
+            and stored.trust.verified_at == entry.trust.verified_at
+        )
+
+    pending = [entry for entry in minted if not materialized(entry)]
+    if not pending:
+        raise HarvestError(f"run {run.run_id} was already harvested")
+    for entry in pending:
+        _persist_minted(
+            store,
+            entry,
+            entry.trust.verified_by or run.run_id,
+            entry.trust.verified_at or datetime.now(timezone.utc),
+        )
+        if not materialized(entry):
             raise HarvestError(
                 f"cannot restore minted entry {entry.id[:8]} to its chain-endorsed content"
             )

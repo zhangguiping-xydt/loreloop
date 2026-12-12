@@ -347,6 +347,7 @@ def test_chain_superseded_ids_replays_supersede_events(env):
     _, chain = env
     chain.append("entry_superseded", {"new_id": "n1", "old_id": "o1"})
     chain.append("entry_superseded", {"new_id": "n2", "old_id": "o2"})
+    chain.append("entry_superseded", {"new_id": "n1", "old_id": "n1"})
 
     assert chain_superseded_ids(chain.verify()) == {"o1", "o2"}
 

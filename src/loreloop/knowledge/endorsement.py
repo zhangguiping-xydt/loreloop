@@ -224,7 +224,9 @@ def chain_superseded_ids(records: list[EvidenceRecord]) -> set[str]:
     return {
         rec.payload["old_id"]
         for rec in records
-        if rec.event == SUPERSEDE_EVENT and rec.payload.get("old_id")
+        if rec.event == SUPERSEDE_EVENT
+        and rec.payload.get("old_id")
+        and rec.payload.get("new_id") != rec.payload["old_id"]
     }
 
 
