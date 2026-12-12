@@ -46,7 +46,11 @@ Changelog = "https://github.com/zhangguiping-xydt/loreloop/blob/main/CHANGELOG.m
 Documentation = "https://github.com/zhangguiping-xydt/loreloop#readme"
 Security = "https://github.com/zhangguiping-xydt/loreloop/security/policy"
 
+[tool.hatch.build.targets.sdist]
+core-metadata-version = "2.4"
+
 [tool.hatch.build.targets.wheel]
+core-metadata-version = "2.4"
 packages = ["src/loreloop"]
 
 [tool.ruff]
