@@ -3,6 +3,7 @@
 """Run loreloop's public, reproducible core evaluations.
 
 Examples:
+    python -B eval/run.py drift
     uv run python eval/run.py retrieval
     uv run python eval/run.py reverse --agent codex --output eval/results/codex.json
     uv run python eval/run.py reverse --predictions eval/results/codex.json
@@ -32,6 +33,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from eval.drift import print_drift, run_drift
 from eval.metrics import evaluate_rankings, evaluate_reverse_predictions
 from loreloop.agents import AgentError, AgentRunner, inference_runner
 from loreloop.delegate.context_pack import select
@@ -269,6 +271,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="benchmark", required=True)
 
+    drift = sub.add_parser("drift", help="compare static memory with Git-aware grouping offline")
+    drift.add_argument("--output", type=Path, help="write and print JSON instead of the demo")
+
     retrieval = sub.add_parser("retrieval", help="run the offline retrieval benchmark")
     retrieval.add_argument("--dataset", type=Path, default=DATASETS / "retrieval.json")
     retrieval.add_argument("-k", type=int, default=5)
@@ -295,7 +300,12 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        if args.benchmark == "retrieval":
+        if args.benchmark == "drift":
+            result = run_drift()
+            if not args.output:
+                print_drift(result)
+                return 0
+        elif args.benchmark == "retrieval":
             result = run_retrieval(args.dataset.resolve(), args.k)
         elif args.benchmark == "reverse":
             result = run_reverse(
